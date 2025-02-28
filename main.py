@@ -1,6 +1,7 @@
 import bz2
 import gzip
 import csv
+import json
 import logging
 import re
 from multiprocessing import Pool, freeze_support
@@ -28,7 +29,7 @@ WIKTIONARY_URL = "https://dumps.wikimedia.your.org/enwiktionary/latest/{}".forma
 
 DOWNLOAD_PATH = Path("/tmp").joinpath(WIKI_FILENAME)
 OUTPUT_DIR = Path.cwd()
-ETYMOLOGY_PATH = OUTPUT_DIR.joinpath("etymology.csv.gz")
+ETYMOLOGY_PATH = OUTPUT_DIR.joinpath("etymology.json")
 
 
 def tag(s: str):
@@ -50,23 +51,23 @@ def download(url: str) -> None:
     logging.info("Downloaded {}".format(url))
 
 def write_all():
-    with gzip.open(ETYMOLOGY_PATH, "wt") as f_out:
-        writer = csv.writer(f_out)
-        writer.writerow(Etymology.header())
+    with open(ETYMOLOGY_PATH, "w") as f_out:
         entries_parsed = 0
         time = datetime.now()
+        all_entries = []
         for etys in Pool().imap_unordered(parse_wikitext, stream_terms()):
             if not etys:
                 continue
             rows = [e.to_row() for e in etys]
             entries_parsed += len(rows)
-            writer.writerows(rows)
+            all_entries.extend(rows)
             elapsed = (datetime.now() - time)
             if elapsed.total_seconds() > 1:
                 elapsed -= timedelta(microseconds=elapsed.microseconds)
             if entries_parsed % 1000 == 0:
                 print(f"Entries parsed: {entries_parsed} Time elapsed: {elapsed} "
                       f"Entries per second: {entries_parsed // elapsed.total_seconds()}{' ' * 10}", end="\r", flush=True)
+        json.dump(all_entries, f_out, ensure_ascii=False, indent=4)
 
 
 def stream_terms() -> Generator[Tuple[str, str], None, None]:
@@ -81,7 +82,7 @@ def stream_terms() -> Generator[Tuple[str, str], None, None]:
                 page.clear()
 
 
-def parse_wikitext(unparsed_data: Tuple[str, str]) -> List[Etymology]:
+def parse_wikitext(unparsed_data: Tuple[str, str]) -> List<Etymology]:
     term, unparsed_wikitext = unparsed_data
     wikitext = mwp.parse(unparsed_wikitext)
     parsed_etys = []
